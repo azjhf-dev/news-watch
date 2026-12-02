@@ -96,6 +96,22 @@ def parse_dt(s):
     return None
 
 
+def retry_after_minutes(headers, cap=180):
+    """Parse a Retry-After header (seconds or HTTP-date) into minutes, capped."""
+    ra = headers.get("Retry-After") if headers else None
+    if not ra:
+        return 0
+    ra = ra.strip()
+    try:
+        secs = int(ra)
+    except ValueError:
+        dt = parse_dt(ra)
+        if not dt:
+            return 0
+        secs = max(0, (dt - utcnow()).total_seconds())
+    return min(cap, max(1, int(secs / 60) + 1))
+
+
 def localname(tag):
     return tag.rsplit("}", 1)[-1].lower()
 
@@ -149,6 +165,46 @@ def parse_feed(data):
             pub = parse_dt(text_of(entry, "published") or text_of(entry, "updated"))
             desc = text_of(entry, "summary") or text_of(entry, "content") or ""
             entries.append({"title": title, "link": link, "guid": guid, "published": pub, "summary": desc})
+    return entries
+
+
+def fetch_gdacs_entries(feed):
+    """Fetch the GDACS GeoJSON API: one GET per eventtype, keep Orange/Red."""
+    entries = []
+    min_alert = feed.get("min_alert", "Orange").lower()
+    levels = ["green", "orange", "red"]
+    try:
+        min_idx = levels.index(min_alert)
+    except ValueError:
+        min_idx = 1
+    for et in feed.get("eventtypes", ["EQ"]):
+        url = "%s?eventtype=%s" % (feed["url"], et)
+        req = urllib.request.Request(url, headers={"User-Agent": config.BROWSER_UA})
+        with urllib.request.urlopen(req, timeout=25) as r:
+            data = json.loads(r.read(3_000_000).decode("utf-8", "replace"))
+        for f in data.get("features", []):
+            props = f.get("properties", {})
+            ep_level = (props.get("episodealertlevel") or props.get("alertlevel") or "Green")
+            if levels.index((ep_level or "Green").lower()) < min_idx:
+                continue
+            urls = props.get("url") or {}
+            link = urls.get("report") or urls.get("details") or ""
+            sev = props.get("severitydata") or {}
+            sev_txt = ""
+            if isinstance(sev, dict) and sev.get("severity") is not None:
+                sev_txt = " (severity %s%s)" % (sev.get("severity"), sev.get("severityunit") or "")
+            title = "%s%s [%s]" % (props.get("name") or props.get("eventname") or "GDACS event",
+                                   sev_txt, ep_level.upper())
+            guid = "gdacs-%s-%s-%s-%s" % (et, props.get("eventid"), props.get("episodeid"),
+                                          ep_level.lower())
+            entries.append({
+                "title": title,
+                "link": link,
+                "guid": guid,
+                "published": parse_dt(str(props.get("fromdate") or "")),
+                "summary": props.get("description") or "",
+            })
+        time.sleep(random.uniform(0.5, 1.5))
     return entries
 
 
@@ -236,14 +292,26 @@ def poll_once():
                 "next_try": None, "matched": 0, "etag": None, "lastmod": None})
         if fs["next_try"] and utcnow() < datetime.fromisoformat(fs["next_try"]):
             continue
+        interval = feed.get("poll_minutes", config.POLL_MINUTES)
+        if fs.get("last_attempt") and utcnow() < datetime.fromisoformat(fs["last_attempt"]) + timedelta(minutes=interval):
+            continue
+        with LOCK:
+            fs["last_attempt"] = iso(utcnow())
         try:
-            data = fetch_feed(feed, fs)
-            entries = parse_feed(data) if data else []
+            if feed.get("format") == "gdacs":
+                entries = fetch_gdacs_entries(feed)
+            else:
+                data = fetch_feed(feed, fs)
+                entries = parse_feed(data) if data else []
         except Exception as e:
             with LOCK:
                 fs["fail"] += 1
                 fs["last_error"] = "%s: %s" % (type(e).__name__, str(e)[:120])
                 back = min(2 ** min(fs["fail"], 6), 60)  # 2,4,8..60 min backoff
+                if isinstance(e, urllib.error.HTTPError):
+                    ra = retry_after_minutes(e.headers)
+                    if ra:
+                        back = max(back, ra)
                 fs["next_try"] = iso(utcnow() + timedelta(minutes=back))
             log_event("feed_error", name, fs["last_error"], back)
             continue
