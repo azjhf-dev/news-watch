@@ -31,21 +31,21 @@ DOMAINS = {
 ACTIONS = {
     "read": {"label": "Read", "keywords": []},  # fallback when nothing else matches
     "repo": {"label": "Repo to fork (pin version + README)",
-             "keywords": ["github.com/", "open-source", "open source", "release", "repo", "fork",
+             "keywords": ["github.com/", "open-source", "open source", "github repo", "fork of",
                           "released", "v0.", "v1.", "pull request"]},
     "debunk": {"label": "Debunk / verify claims",
                "keywords": ["claims", "claimed", "faster than", "x faster", "beats", "outperform",
-                            "breakthrough", "unverified", "10x", "100x", "sota", "record",
-                            "up to ", "% faster", "% better", "game changer", "insane"]},
+                            "breakthrough", "unverified", "10x", "100x", "sota",
+                            "% faster", "% better", "game changer", "insane"]},
     "test": {"label": "Test on my box",
              "keywords": ["benchmark", "bench", "tok/s", "tokens/s", "t/s", "how to run", "guide",
-                          "tutorial", "setup", "runbook", "reproduce", "my results", "tested on",
+                          "tutorial", "runbook", "reproduce", "my results", "tested on",
                           "5090", "7900 xtx", "3080", "v100"]},
     "engine": {"label": "Inference-engine re-iteration",
                "keywords": ["kernel", "cuda graph", "flash attention", "flashattention", "kv cache",
                             "speculative", "dflash", "quant", "iq3", "nvfp4", "mxfp4", "fused",
                             "paged attention", "scheduler", "llama.cpp", "basalt", "hipfire", "vllm",
-                            "sglang", "exllama", "patch", "pr #"]},
+                            "sglang", "exllama", "pr #"]},
 }
 
 # Debunk and test need these domains/signals to be worth tagging on weak keywords.
