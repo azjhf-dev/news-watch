@@ -19,6 +19,10 @@ TOPICS = {
                      "hard drive", "hdd", "server", "homelab", "proxmox", "10gbe", "switch",
                      "raspberry pi", "bambu", "3d printer"],
     },
+    "inference": {
+        "label": "Inference triage (see /inference)",
+        "keywords": [],  # membership is decided by triage_rules.py, not here
+    },
     "sg": {
         "label": "Singapore",
         "keywords": ["singapore", "sg", "mrt", "hdb", "cpf", "mas ", "changi", "johor"],
@@ -136,3 +140,7 @@ CROSS_MATCH_TOPICS = ["natdis", "manmade", "disruptions"]
 
 BROWSER_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
               "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+
+# Inference section: extra feeds + triage rules live in triage_rules.py
+import triage_rules
+FEEDS = FEEDS + triage_rules.EXTRA_FEEDS

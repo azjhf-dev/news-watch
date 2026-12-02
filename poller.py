@@ -18,6 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 import config
+import triage
+import triage_rules
 
 SGT = timezone(timedelta(hours=8))
 STATE_PATH = os.environ.get("STATE_PATH", "state.json")
@@ -260,10 +262,17 @@ def store_item(title, link, guid, summary, published, source, topics, alert):
         iid = item_id(guid or link or title)
         if iid in seen:
             return None
+        domains, actions = triage.classify(title or "", summary or "", source or "")
+        if domains and "inference" not in topics:
+            topics = list(topics) + ["inference"]
+        if "inference" in topics and not domains:
+            domains, actions = ["locallama"], ["read"]  # source-tagged inference item, no keyword hit
         if not topics:
             STATE["seen"].append(iid)
             return None
         item = {
+            "domains": domains,
+            "actions": actions,
             "id": iid,
             "title": (title or "(untitled)")[:300],
             "link": link or "",
@@ -460,6 +469,70 @@ h2{font-size:1rem;padding:10px 16px 4px;margin:0;color:#7ee787}
     return "".join(parts).encode()
 
 
+def inference_items(minutes=7 * 24 * 60):
+    return [i for i in reversed(recent_items(minutes)) if i.get("domains")]
+
+
+def inference_page(q):
+    dom = q.get("domain", [""])[0]
+    act = q.get("action", [""])[0]
+    items = [i for i in inference_items()
+             if (not dom or dom in i["domains"]) and (not act or act in i["actions"])]
+    def link(label, key, val, cur):
+        qs = dict(domain=dom, action=act)
+        qs[key] = "" if cur == val else val
+        href = "/inference?" + "&".join("%s=%s" % (k, v) for k, v in qs.items() if v)
+        return '<a class="chip%s" href="%s">%s</a>' % (" on" if cur == val else "", href, html.escape(label))
+    parts = ["""<!doctype html><html><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv=refresh content=300>
+<title>Inference triage</title><style>
+body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#0d1117;color:#e6edf3}
+h1{font-size:1.2rem;padding:12px 16px;margin:0;background:#161b22;position:sticky;top:0}
+h2{font-size:1rem;padding:10px 16px 4px;margin:0;color:#7ee787}
+.chips{padding:8px 16px;line-height:2}.chip{background:#21262d;color:#c9d1d9;border-radius:12px;padding:3px 9px;font-size:.75rem;text-decoration:none;margin-right:4px;white-space:nowrap}
+.chip.on{background:#1f6feb;color:#fff}.item{padding:8px 16px;border-bottom:1px solid #21262d;font-size:.88rem;line-height:1.35}
+.item a.t{color:#58a6ff;text-decoration:none;word-break:break-word}.src{color:#8b949e;font-size:.72rem}
+.tag{display:inline-block;background:#30363d;border-radius:4px;font-size:.65rem;padding:1px 5px;margin-right:4px}
+.tag.debunk{background:#9e6a03}.tag.test{background:#238636}.tag.repo{background:#1f6feb}.tag.engine{background:#8957e5}
+</style></head><body>"""]
+    parts.append("<h1>Inference triage &middot; %d items &middot; <a style='color:#8b949e;font-size:.75rem' href='/inference.csv'>csv</a></h1>" % len(items))
+    parts.append("<div class=chips>" + "".join(link(c["label"], "domain", d, dom) for d, c in triage_rules.DOMAINS.items()) + "</div>")
+    parts.append("<div class=chips>" + "".join(link(c["label"], "action", a, act) for a, c in triage_rules.ACTIONS.items()) + "</div>")
+    groups = {}
+    for i in items:
+        groups.setdefault(i["domains"][0], []).append(i)  # grouped under primary domain
+    for d, c in triage_rules.DOMAINS.items():
+        g = groups.get(d, [])
+        if not g:
+            continue
+        parts.append("<h2>%s (%d)</h2>" % (html.escape(c["label"]), len(g)))
+        for i in g[:60]:
+            tags = "".join('<span class="tag %s">%s</span>' % (a, html.escape(triage_rules.ACTIONS.get(a, {}).get("label", a).split(" (")[0])) for a in i["actions"])
+            also = ", ".join(x for x in i["domains"][1:])
+            when = ""
+            try:
+                when = datetime.fromisoformat(i["matched_at"]).astimezone(SGT).strftime("%d %b %H:%M")
+            except Exception:
+                pass
+            parts.append('<div class=item>%s<a class=t href="%s">%s</a><br><span class=src>%s &middot; %s SGT%s</span></div>'
+                         % (tags, html.escape(i["link"]), html.escape(i["title"]), html.escape(i["source"]), when,
+                            (" &middot; also: " + html.escape(also)) if also else ""))
+    if not items:
+        parts.append("<div class=item>Nothing matched yet.</div>")
+    parts.append("</body></html>")
+    return "".join(parts).encode()
+
+
+def inference_csv():
+    import io, csv
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["matched_at_utc", "domains", "actions", "source", "title", "link"])
+    for i in inference_items():
+        w.writerow([i["matched_at"], "|".join(i["domains"]), "|".join(i["actions"]), i["source"], i["title"], i["link"]])
+    return buf.getvalue()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -514,6 +587,12 @@ class Handler(BaseHTTPRequestHandler):
         path = u.path.rstrip("/") or "/"
         if path == "/":
             self._send(dashboard(), "text/html; charset=utf-8")
+        elif path == "/inference":
+            self._send(inference_page(q), "text/html; charset=utf-8")
+        elif path == "/inference.csv":
+            self._send(inference_csv(), "text/csv; charset=utf-8")
+        elif path == "/api/inference.json":
+            self._send(json.dumps({"items": inference_items(int(q.get("minutes", ["1440"])[0]))}))
         elif path == "/api/health":
             self._send(json.dumps({
                 "status": "ok", "poll_minutes": config.POLL_MINUTES,
