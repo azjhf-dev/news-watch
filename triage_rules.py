@@ -59,6 +59,12 @@ WEAK = ["nvidia", "radeon", "amd gpu", "vulkan", "blackwell", "rtx 50", "5090", 
 CONTEXT = ["llm", "inference", "model", "tok/s", "tokens/s", "t/s", "quant", "gguf", "local ai",
            "kernel", "cuda", "rocm", "vram", "token", "agent", "benchmark", "llama"]
 
+# When a source-tagged item (e.g. from a Reddit ingest) has no domain keyword hit, fall
+# back to the domain implied by its source. Keys are lowercase source names.
+SOURCE_DOMAIN = {"r/locallama": "locallama", "r/localllm": "locallama", "r/localaiservers": "locallama",
+                 "r/vllm": "locallama", "r/rocm": "rocm", "r/cuda": "cuda", "r/nvidia": "cuda",
+                 "r/amd_mi50": "rocm", "r/homelab": "locallama"}
+
 # Extra public feeds for the inference section (no Reddit here; Reddit arrives via the
 # logged-out browser ingest, POST /api/ingest with topics ["inference"]).
 EXTRA_FEEDS = [

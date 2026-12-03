@@ -266,7 +266,7 @@ def store_item(title, link, guid, summary, published, source, topics, alert):
         if domains and "inference" not in topics:
             topics = list(topics) + ["inference"]
         if "inference" in topics and not domains:
-            domains, actions = ["locallama"], ["read"]  # source-tagged inference item, no keyword hit
+            domains, actions = [triage_rules.SOURCE_DOMAIN.get((source or "").lower(), "locallama")], ["read"]  # source-tagged, no keyword hit
         if not topics:
             STATE["seen"].append(iid)
             return None
