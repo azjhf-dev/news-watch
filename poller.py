@@ -589,6 +589,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send(dashboard(), "text/html; charset=utf-8")
         elif path == "/inference":
             self._send(inference_page(q), "text/html; charset=utf-8")
+        elif path == "/api/inference-config":
+            self._send(json.dumps({"reddit_subs": triage_rules.REDDIT_SUBS,
+                                   "reddit_poll_minutes": triage_rules.REDDIT_POLL_MINUTES,
+                                   "domains": {k: v["label"] for k, v in triage_rules.DOMAINS.items()},
+                                   "actions": {k: v["label"] for k, v in triage_rules.ACTIONS.items()}}))
         elif path == "/inference.csv":
             self._send(inference_csv(), "text/csv; charset=utf-8")
         elif path == "/api/inference.json":

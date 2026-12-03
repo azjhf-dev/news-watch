@@ -65,6 +65,11 @@ SOURCE_DOMAIN = {"r/locallama": "locallama", "r/localllm": "locallama", "r/local
                  "r/vllm": "locallama", "r/rocm": "rocm", "r/cuda": "cuda", "r/nvidia": "cuda",
                  "r/amd_mi50": "rocm", "r/homelab": "locallama"}
 
+# Subreddits the logged-out browser job reads (every 10 min, one page each, jittered).
+# The job fetches this list from /api/inference-config, so editing it here is enough.
+REDDIT_SUBS = ["LocalLLaMA", "LocalLLM", "ROCm", "LocalAIServers", "vllm", "CUDA"]
+REDDIT_POLL_MINUTES = 10
+
 # Extra public feeds for the inference section (no Reddit here; Reddit arrives via the
 # logged-out browser ingest, POST /api/ingest with topics ["inference"]).
 EXTRA_FEEDS = [

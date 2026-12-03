@@ -9,3 +9,5 @@ Items are sorted into domains (LocalLLaMA, harnesses, CUDA, ROCm, V100) and tagg
 `triage_rules.EXTRA_FEEDS` with their own poll intervals. Reddit is not polled here: the logged-out
 browser job posts items to `POST /api/ingest` with `"topics": ["inference"]`, same 10 min cadence
 and rate-limit rules as before. Rules are keyword heuristics, so expect some misses and some noise.
+
+The Reddit sub list and cadence for the browser ingest job are `REDDIT_SUBS` / `REDDIT_POLL_MINUTES` in `triage_rules.py`, served at `/api/inference-config`.
