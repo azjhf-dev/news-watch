@@ -173,6 +173,7 @@ def parse_feed(data):
 def fetch_gdacs_entries(feed):
     """Fetch the GDACS GeoJSON API: one GET per eventtype, keep Orange/Red."""
     entries = []
+    errors = []
     min_alert = feed.get("min_alert", "Orange").lower()
     levels = ["green", "orange", "red"]
     try:
@@ -182,8 +183,12 @@ def fetch_gdacs_entries(feed):
     for et in feed.get("eventtypes", ["EQ"]):
         url = "%s?eventtype=%s" % (feed["url"], et)
         req = urllib.request.Request(url, headers={"User-Agent": config.BROWSER_UA})
-        with urllib.request.urlopen(req, timeout=25) as r:
-            data = json.loads(r.read(3_000_000).decode("utf-8", "replace"))
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                data = json.loads(r.read(3_000_000).decode("utf-8", "replace"))
+        except Exception as ex:  # GDACS API is slow per type; tolerate partial failure
+            errors.append("%s:%s" % (et, type(ex).__name__))
+            continue
         for f in data.get("features", []):
             props = f.get("properties", {})
             ep_level = (props.get("episodealertlevel") or props.get("alertlevel") or "Green")
@@ -207,6 +212,8 @@ def fetch_gdacs_entries(feed):
                 "summary": props.get("description") or "",
             })
         time.sleep(random.uniform(0.5, 1.5))
+    if errors and len(errors) == len(feed.get("eventtypes", ["EQ"])):
+        raise RuntimeError("all GDACS event types failed: " + ",".join(errors))
     return entries
 
 
