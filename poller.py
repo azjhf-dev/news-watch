@@ -311,11 +311,19 @@ def poll_once():
                 entries = fetch_gdacs_entries(feed)
             else:
                 data = fetch_feed(feed, fs)
-                entries = parse_feed(data) if data else []
+                try:
+                    entries = parse_feed(data) if data else []
+                except ET.ParseError as pe:
+                    # diagnostic: record what the server actually received
+                    ln, col = pe.position
+                    ctx = (data or b"").decode("utf-8", "replace").split("\n")
+                    seg = ctx[ln - 1][max(0, col - 80):col + 40] if 0 < ln <= len(ctx) else ""
+                    raise ValueError("ParseError@%d:%d len=%d head=%r near=%r" % (
+                        ln, col, len(data or b""), (data or b"")[:60], seg))
         except Exception as e:
             with LOCK:
                 fs["fail"] += 1
-                fs["last_error"] = "%s: %s" % (type(e).__name__, str(e)[:120])
+                fs["last_error"] = "%s: %s" % (type(e).__name__, str(e)[:400])
                 back = min(2 ** min(fs["fail"], 6), 60)  # 2,4,8..60 min backoff
                 if isinstance(e, urllib.error.HTTPError):
                     ra = retry_after_minutes(e.headers)
