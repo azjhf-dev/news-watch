@@ -96,8 +96,8 @@ ALERT_PATTERNS = [
 #   "poll_minutes": poll this feed less often than the global POLL_MINUTES.
 #   "format": "gdacs" = fetch the GDACS GeoJSON API (one request per eventtype in
 #   "eventtypes") and keep only events at or above "min_alert" (Green/Orange/Red).
-# GDACS note: www.gdacs.org/xml/rss.xml sits behind an F5/TSPD JS bot challenge
-# and never returns XML to a plain client, so the GeoJSON API is used instead.
+# GDACS note: switched to the plain RSS feed (verified live, 2026-12-10). The RSS
+# feed carries all alert levels; the old GeoJSON API path filtered to Orange/Red.
 # mode "filtered" = item must also match the topic keywords.
 # NOTE: Reddit is deliberately NOT here (user: browser automation only for Reddit,
 # every 10 min, logged out). Reddit items arrive via POST /api/ingest.
@@ -125,7 +125,7 @@ FEEDS = [
     {"name": "GDELT blog",       "url": "https://blog.gdeltproject.org/feed/",          "topics": ["ai", "security"], "mode": "filtered"},
     {"name": "Bellingcat",       "url": "https://www.bellingcat.com/feed/",             "topics": ["security", "disruptions", "manmade", "natdis"], "mode": "filtered"},
     # Disasters / incidents
-    {"name": "GDACS",             "url": "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP", "topics": ["natdis"], "mode": "all", "format": "gdacs", "eventtypes": ["EQ", "TC", "FL", "VO", "DR", "WF"], "min_alert": "Orange", "poll_minutes": 15},
+    {"name": "GDACS",             "url": "https://www.gdacs.org/xml/rss.xml", "topics": ["natdis"], "mode": "all", "poll_minutes": 15},
     {"name": "USGS significant",  "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_hour.atom", "topics": ["natdis"], "mode": "all", "always_alert": True},
     {"name": "ReliefWeb",         "url": "https://reliefweb.int/disasters/rss.xml",           "topics": ["natdis"], "mode": "all"},
     # Space
